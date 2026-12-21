@@ -30,17 +30,17 @@ const trainedDates = () => Object.keys(store.log).filter(trained).sort();
 const sess = () => store.log[today()] || (store.log[today()] = { day, ex: {} });
 function last(id) { // oxirgi marta (bugundan oldin) shu mashqda nechi kg
   const ds = Object.keys(store.log).filter(d => d < today()).sort().reverse();
-  for (const d of ds) { const r = store.log[d].ex[id]; if (r && r.some(x => x.done)) return { date: d, kgs: r.filter(x => x.done).map(x => x.kg).filter(Boolean) }; }
+  for (const d of ds) { const r = store.log[d].ex[id]; if (r && r.some(x => x.done)) return { date: d, sets: r.filter(x => x.done).map(x => ({ kg: x.kg || '', reps: x.reps || '' })) }; }
   return null;
 }
 const rows = id => {
   const s = sess();
-  if (!s.ex[id]) { const l = last(id); s.ex[id] = (l && l.kgs.length ? l.kgs : ['', '', '']).map(kg => ({ kg, done: false })); }
+  if (!s.ex[id]) { const l = last(id); s.ex[id] = (l && l.sets.length ? l.sets : [{}, {}, {}]).map(x => ({ kg: x.kg || '', reps: x.reps || '', done: false })); }
   return s.ex[id];
 };
 const doneN = id => (store.log[today()]?.ex[id] || []).filter(r => r.done).length;
-const setsN = id => store.log[today()]?.ex[id]?.length || last(id)?.kgs.length || 3;
-const kgText = a => a.length ? a.join(' · ') + ' kg' : '';
+const setsN = id => store.log[today()]?.ex[id]?.length || last(id)?.sets.length || 3;
+const setText = a => a.map(x => (x.kg ? x.kg + ' kg' : '—') + (x.reps ? ' × ' + x.reps : '')).join(' · ');
 const streak = () => { let n = 0, d = new Date(); if (!trained(ymd(d))) d.setDate(d.getDate() - 1); while (trained(ymd(d))) { n++; d.setDate(d.getDate() - 1); } return n; };
 const setsDone = date => Object.values(store.log[date]?.ex || {}).reduce((a, r) => a + r.filter(x => x.done).length, 0);
 const weekDates = () => { const n = new Date(), mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() - wd(n)); return [...Array(7)].map((_, i) => ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))); };
@@ -81,7 +81,7 @@ function todayView() {
     ${nxt ? `<button class="cta" data-id="${nxt.id}">${ok === 0 ? 'Mashqni boshlash' : ok === list.length ? 'Qayta ko‘rish' : 'Davom etish'} <i>→</i></button>` : ''}</div></div>
   <div class="tiles"><div><b>${wk.filter(trained).length}</b><small>bu hafta chiqdim</small></div><div><b>${wk.reduce((a, d) => a + setsDone(d), 0)}</b><small>bu hafta set</small></div><div><b>${trainedDates().length}</b><small>jami kun</small></div></div>
   <h3>Mashqlar</h3>
-  ${list.map((e, i) => { const l = last(e.id); return `<button class="block ${full(e) ? 'done' : ''}" data-id="${e.id}"><img src="${e.image}" alt="" loading="lazy"><span><b>${esc(e.name)}</b><small>${e.muscle} · ${esc(e.equip)}</small>${l ? `<em>Oxirgi: ${kgText(l.kgs)}</em>` : ''}<s>${dots(e.id)}</s></span><span class="st">${full(e) ? '✓' : i + 1}</span></button>`; }).join('')}
+  ${list.map((e, i) => { const l = last(e.id); return `<button class="block ${full(e) ? 'done' : ''}" data-id="${e.id}"><img src="${e.image}" alt="" loading="lazy"><span><b>${esc(e.name)}</b><small>${e.muscle} · ${esc(e.equip)}</small>${l ? `<em>Oxirgi: ${setText(l.sets)}</em>` : ''}<s>${dots(e.id)}</s></span><span class="st">${full(e) ? '✓' : i + 1}</span></button>`; }).join('')}
   <button class="add" data-v="lib">+ Mashq qo‘shish</button>`);
 }
 
@@ -97,7 +97,7 @@ function calView() {
   let det;
   if (ys) {
     det = `<h3>${dd.getDate()} ${MONTHS[dd.getMonth()]} — ${DAYS[s.day][0]}</h3>` + Object.entries(s.ex).filter(([, r]) => r.some(x => x.done)).map(([id, r]) => {
-      const e = getEx(id); return e ? `<div class="hist"><b>${esc(e.name)}</b><span>${kgText(r.filter(x => x.done).map(x => x.kg || '—'))}</span></div>` : '';
+      const e = getEx(id); return e ? `<div class="hist"><b>${esc(e.name)}</b><span>${setText(r.filter(x => x.done))}</span></div>` : '';
     }).join('');
   } else {
     const past = cal.sel < today() && cal.sel >= store.start;
@@ -175,9 +175,10 @@ function media(e) {
 
 function setsView(e) {
   const r = rows(e.id), l = last(e.id);
-  $('#sets').innerHTML = `<div class="last">${l ? `Oxirgi marta (${parse(l.date).getDate()} ${MONTHS[parse(l.date).getMonth()]}): <b>${kgText(l.kgs)}</b>` : 'Bu mashq hali bajarilmagan — birinchi marta'}</div>`
+  $('#sets').innerHTML = `<div class="last">${l ? `Oxirgi marta (${parse(l.date).getDate()} ${MONTHS[parse(l.date).getMonth()]}): <b>${setText(l.sets)}</b>` : 'Bu mashq hali bajarilmagan — birinchi marta'}</div>`
     + r.map((x, i) => `<div class="row ${x.done ? 'on' : ''}"><b>${i + 1}</b>
     <div class="step"><button data-a="dn" data-i="${i}">−</button><input type="text" inputmode="decimal" autocomplete="off" placeholder="kg" value="${esc(x.kg)}" data-i="${i}" data-f="kg"><button data-a="up" data-i="${i}">+</button></div>
+    <input class="reps" type="text" inputmode="numeric" autocomplete="off" placeholder="takror" value="${esc(x.reps || '')}" data-i="${i}" data-f="reps">
     <button class="ok ${x.done ? 'on' : ''}" data-i="${i}" data-a="ok">✓</button></div>`).join('') + `<button class="add" data-a="add">+ Set qo‘shish</button>`;
 }
 
@@ -197,11 +198,11 @@ document.addEventListener('click', ev => {
   else if (d.a === 'ok') { const r = rows(open)[+d.i]; r.done = !r.done; sess().day = day; save(); setsView(getEx(open)); r.done ? rest(90) : rest(0); }
   else if (d.a === 'up' || d.a === 'dn') { const r = rows(open)[+d.i], v = Math.max(0, (parseFloat(r.kg) || 0) + (d.a === 'up' ? 2.5 : -2.5)); r.kg = String(v); save(); setsView(getEx(open)); }
   else if (d.a === 'rest') rest(0);
-  else if (d.a === 'add') { const r = rows(open), l = r[r.length - 1]; r.push({ kg: l.kg, done: false }); save(); setsView(getEx(open)); }
+  else if (d.a === 'add') { const r = rows(open), l = r[r.length - 1]; r.push({ kg: l ? l.kg : '', reps: l ? l.reps || '' : '', done: false }); save(); setsView(getEx(open)); }
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
-  if (t.dataset.f) { const v = num(t.value); if (v !== t.value) t.value = v; rows(open)[+t.dataset.i].kg = v; save(); }
+  if (t.dataset.f) { const f = t.dataset.f, v = f === 'reps' ? t.value.replace(/\D/g, '').slice(0, 3) : num(t.value); if (v !== t.value) t.value = v; rows(open)[+t.dataset.i][f] = v; save(); }
   else if (t.id === 'q') { q.text = t.value; q.n = 40; const c = t.selectionStart; libView(); const n = $('#q'); n.focus(); n.setSelectionRange(c, c); }
 });
 document.body.insertAdjacentHTML('beforeend', '<div id="sheet"></div>');
