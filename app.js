@@ -161,10 +161,12 @@ const render = () => ({ today: todayView, cal: calView, lib: libView }[view])();
 
 function sheet() {
   const e = open && getEx(open), el = $('#sheet');
-  if (!e) { el.classList.remove('open'); clearInterval(timer); return; }
+  const TB = window.Telegram && Telegram.WebApp && Telegram.WebApp.BackButton;
+  if (!e) { el.classList.remove('open'); clearInterval(timer); try { TB && TB.hide(); } catch {} return; }
+  try { TB && TB.show(); } catch {}
   const isLib = !!e.lib, inDay = isLib && Object.keys(DAYS).find(d => extra(dkey(d)).includes(e.lib));
   const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(e.name + ' exercise how to');
-  el.innerHTML = `<div class="sh"><button class="back" data-a="close">‹ Orqaga</button><h2>${esc(e.name)}</h2>
+  el.innerHTML = `<div class="sh"><div class="topbar"><button class="back" data-a="close"><i>‹</i> Orqaga</button><span class="tt">${esc(e.name)}</span></div><h2>${esc(e.name)}</h2>
   <div class="sets" id="sets"></div>
   <div id="media"></div>
   <div class="chips"><span>${esc(e.equip)}</span>${e.muscles.map(m => `<span>${m}</span>`).join('')}</div>
@@ -218,7 +220,7 @@ document.addEventListener('click', ev => {
   else if (d.id) { open = d.id; sheet(); }
   else if (d.add) { extra(dkey(d.add)).push(getEx(open).lib); save(); sheet(); }
   else if (d.a === 'rm') { const l = getEx(open).lib; Object.keys(DAYS).forEach(k => { const a = extra(dkey(k)), i = a.indexOf(l); if (i >= 0) a.splice(i, 1); }); save(); sheet(); }
-  else if (d.a === 'close') { open = null; rest(0); sheet(); render(); }
+  else if (d.a === 'close') closeSheet();
   else if (d.a === 'ok') { const r = rows(open)[+d.i]; r.done = !r.done; sess().day = day; save(); setsView(getEx(open)); r.done ? rest(90) : rest(0); }
   else if (d.a === 'up' || d.a === 'dn') { const r = rows(open)[+d.i], v = Math.max(0, (parseFloat(r.kg) || 0) + (d.a === 'up' ? 2.5 : -2.5)); r.kg = String(v); save(); setsView(getEx(open)); }
   else if (d.a === 'rest') rest(0);
@@ -230,5 +232,6 @@ document.addEventListener('input', ev => {
   else if (t.id === 'q') { q.text = t.value; q.n = 40; const c = t.selectionStart; libView(); const n = $('#q'); n.focus(); n.setSelectionRange(c, c); }
 });
 document.body.insertAdjacentHTML('beforeend', '<div id="sheet"></div>');
-const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0b0b0f'); tg.setBackgroundColor('#0b0b0f'); } catch {} }
+function closeSheet() { if (!open) return; open = null; rest(0); sheet(); render(); }
+const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); try { tg.BackButton.onClick(closeSheet); } catch {} try { tg.setHeaderColor('#0b0b0f'); tg.setBackgroundColor('#0b0b0f'); } catch {} }
 render();
