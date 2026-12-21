@@ -1,0 +1,209 @@
+const DAYS = { 1: ['Ko‘krak + Triceps', '1-kun'], 2: ['Orqa + Biceps', '2-kun'], 3: ['Oyoq + Yelka', '3-kun'] };
+const EQ = { machine: 'Trenajyor', cable: 'Blok', barbell: 'Shtanga', dumbbell: 'Gantel', 'body only': 'Vazn bilan', kettlebells: 'Girya', bands: 'Rezina', 'e-z curl bar': 'EZ shtanga', 'medicine ball': 'Med-bol', 'exercise ball': 'Fitbol', 'foam roll': 'Rolik', other: 'Boshqa' };
+const MU = { abdominals: 'Qorin', chest: 'Ko‘krak', biceps: 'Biceps', triceps: 'Triceps', shoulders: 'Yelka', quadriceps: 'Son (old)', hamstrings: 'Son (orqa)', calves: 'Boldir', 'middle back': 'Orqa (o‘rta)', lats: 'Orqa (keng)', 'lower back': 'Bel', traps: 'Trapetsiya', forearms: 'Bilak', glutes: 'Dumba', adductors: 'Son (ichki)', abductors: 'Son (tashqi)', neck: 'Bo‘yin' };
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const WD = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
+const CDN = 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/';
+const EX = window.EXERCISES, LIB = window.LIB, $ = s => document.querySelector(s);
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => ymd(new Date());
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const wd = d => (d.getDay() + 6) % 7; // Du=0
+let store; try { store = JSON.parse(localStorage.zal2 || '{}'); } catch { store = {}; }
+store.log ||= {}; store.extra ||= {}; store.start ||= today();
+const save = () => { try { localStorage.zal2 = JSON.stringify(store); } catch {} };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const extra = d => store.extra[d] || (store.extra[d] = []);
+const num = v => String(v).replace(',', '.').replace(/[^\d.]/g, '').replace(/^(\d*\.\d*).*$/, '$1');
+
+const libEx = l => ({
+  id: 'L:' + l.i, name: l.n, muscle: MU[l.p[0]] || l.p[0] || '', equip: EQ[l.q] || 'Boshqa',
+  muscles: [...l.p, ...l.s].map(m => MU[m] || m), en: l.e, lib: l.i,
+  demo: [CDN + l.i + '/0.jpg', CDN + l.i + '/1.jpg'], image: CDN + l.i + '/0.jpg', ref: l.n
+});
+const getEx = id => id.startsWith('L:') ? (l => l && libEx(l))(LIB.find(l => l.i === id.slice(2))) : EX.find(x => x.id === id);
+const dayList = d => [...EX.filter(e => e.day === d), ...extra(d).map(i => libEx(LIB.find(l => l.i === i)))];
+
+// ---- tarix ----
+const trained = date => { const s = store.log[date]; return !!s && Object.values(s.ex).some(r => r.some(x => x.done)); };
+const trainedDates = () => Object.keys(store.log).filter(trained).sort();
+const sess = () => store.log[today()] || (store.log[today()] = { day, ex: {} });
+function last(id) { // oxirgi marta (bugundan oldin) shu mashqda nechi kg
+  const ds = Object.keys(store.log).filter(d => d < today()).sort().reverse();
+  for (const d of ds) { const r = store.log[d].ex[id]; if (r && r.some(x => x.done)) return { date: d, kgs: r.filter(x => x.done).map(x => x.kg).filter(Boolean) }; }
+  return null;
+}
+const rows = id => {
+  const s = sess();
+  if (!s.ex[id]) { const l = last(id); s.ex[id] = (l && l.kgs.length ? l.kgs : ['', '', '']).map(kg => ({ kg, done: false })); }
+  return s.ex[id];
+};
+const doneN = id => (store.log[today()]?.ex[id] || []).filter(r => r.done).length;
+const setsN = id => store.log[today()]?.ex[id]?.length || last(id)?.kgs.length || 3;
+const kgText = a => a.length ? a.join(' · ') + ' kg' : '';
+const streak = () => { let n = 0, d = new Date(); if (!trained(ymd(d))) d.setDate(d.getDate() - 1); while (trained(ymd(d))) { n++; d.setDate(d.getDate() - 1); } return n; };
+const setsDone = date => Object.values(store.log[date]?.ex || {}).reduce((a, r) => a + r.filter(x => x.done).length, 0);
+const weekDates = () => { const n = new Date(), mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() - wd(n)); return [...Array(7)].map((_, i) => ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))); };
+const dots = id => { const n = setsN(id), d = doneN(id); return [...Array(n)].map((_, i) => `<u class="${i < d ? 'on' : ''}"></u>`).join(''); };
+const nextDay = () => { const t = today(); if (trained(t)) return store.log[t].day; const ds = trainedDates(); return ds.length ? store.log[ds[ds.length - 1]].day % 3 + 1 : 1; };
+
+let day = nextDay(), view = 'today', open = null, timer, q = { text: '', eq: 'machine', mu: '', n: 40 };
+let cal = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() };
+
+const ic = {
+  today: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  lib: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>'
+};
+const nav = () => `<nav>${[['today', 'Bugun'], ['cal', 'Kalendar'], ['lib', 'Mashqlar']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-v="${k}">${ic[k]}<span>${l}</span></button>`).join('')}</nav>`;
+const page = html => { $('#app').innerHTML = html + nav(); };
+
+function weekStrip() {
+  const n = new Date(), mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() - wd(n));
+  return `<div class="week">${WD.map((w, i) => {
+    const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i), k = ymd(d);
+    const st = trained(k) ? 'yes' : k < today() && k >= store.start ? 'no' : '';
+    return `<button class="wd ${st} ${k === today() ? 'now' : ''}" data-cd="${k}"><small>${w}</small><b>${d.getDate()}</b><i>${st === 'yes' ? '✓' : st === 'no' ? '–' : ''}</i></button>`;
+  }).join('')}</div>`;
+}
+
+function todayView() {
+  const list = dayList(day), full = e => doneN(e.id) >= setsN(e.id) && doneN(e.id) > 0, ok = list.filter(full).length;
+  const now = new Date(), st = streak(), nxt = list.find(e => !full(e)) || list[0], wk = weekDates();
+  const pct = list.length ? Math.round(ok / list.length * 100) : 0;
+  page(`<header><div><small>${now.getDate()} ${MONTHS[now.getMonth()]}</small><h1>Bugun</h1></div>
+    <div class="streak ${st ? 'on' : ''}"><span>🔥</span><b>${st}</b><small>kun</small></div></header>
+  ${weekStrip()}
+  <div class="days">${Object.entries(DAYS).map(([d, [n, l]]) => `<button class="${+d === day ? 'on' : ''}" data-d="${d}"><b>${l}</b><small>${n}</small></button>`).join('')}</div>
+  <div class="hero" style="background-image:linear-gradient(180deg,rgba(11,11,15,.15),rgba(11,11,15,.94) 78%),url(${nxt ? nxt.image : ''})">
+    <div class="hr"><span class="tag">${DAYS[day][1]}</span><div class="ring" style="--p:${pct}"><span>${pct}%</span></div></div>
+    <div><b>${DAYS[day][0]}</b><small>${ok} / ${list.length} mashq · ${list.reduce((a, e) => a + setsN(e.id), 0)} set</small>
+    ${nxt ? `<button class="cta" data-id="${nxt.id}">${ok === 0 ? 'Mashqni boshlash' : ok === list.length ? 'Qayta ko‘rish' : 'Davom etish'} <i>→</i></button>` : ''}</div></div>
+  <div class="tiles"><div><b>${wk.filter(trained).length}</b><small>bu hafta chiqdim</small></div><div><b>${wk.reduce((a, d) => a + setsDone(d), 0)}</b><small>bu hafta set</small></div><div><b>${trainedDates().length}</b><small>jami kun</small></div></div>
+  <h3>Mashqlar</h3>
+  ${list.map((e, i) => { const l = last(e.id); return `<button class="block ${full(e) ? 'done' : ''}" data-id="${e.id}"><img src="${e.image}" alt="" loading="lazy"><span><b>${esc(e.name)}</b><small>${e.muscle} · ${esc(e.equip)}</small>${l ? `<em>Oxirgi: ${kgText(l.kgs)}</em>` : ''}<s>${dots(e.id)}</s></span><span class="st">${full(e) ? '✓' : i + 1}</span></button>`; }).join('')}
+  <button class="add" data-v="lib">+ Mashq qo‘shish</button>`);
+}
+
+function calView() {
+  const first = new Date(cal.y, cal.m, 1), days = new Date(cal.y, cal.m + 1, 0).getDate(), pad = wd(first);
+  let cells = '<i></i>'.repeat(pad), cnt = 0;
+  for (let d = 1; d <= days; d++) {
+    const k = ymd(new Date(cal.y, cal.m, d)), y = trained(k), no = !y && k < today() && k >= store.start;
+    if (y) cnt++;
+    cells += `<button class="c ${y ? 'yes' : no ? 'no' : ''} ${k === today() ? 'now' : ''} ${k === cal.sel ? 'sel' : ''}" data-cd="${k}">${d}</button>`;
+  }
+  const s = store.log[cal.sel], ys = trained(cal.sel), dd = parse(cal.sel);
+  let det;
+  if (ys) {
+    det = `<h3>${dd.getDate()} ${MONTHS[dd.getMonth()]} — ${DAYS[s.day][0]}</h3>` + Object.entries(s.ex).filter(([, r]) => r.some(x => x.done)).map(([id, r]) => {
+      const e = getEx(id); return e ? `<div class="hist"><b>${esc(e.name)}</b><span>${kgText(r.filter(x => x.done).map(x => x.kg || '—'))}</span></div>` : '';
+    }).join('');
+  } else {
+    const past = cal.sel < today() && cal.sel >= store.start;
+    det = `<h3>${dd.getDate()} ${MONTHS[dd.getMonth()]}</h3><p class="mut">${past ? 'Chiqmadim' : cal.sel === today() ? 'Bugun hali mashq yo‘q' : 'Yozuv yo‘q'}</p>`;
+  }
+  page(`<header><div><small>Mashqlar kalendari</small><h1>Kalendar</h1></div></header>
+  <div class="calhead"><button data-m="-1">‹</button><b>${MONTHS[cal.m]} ${cal.y}</b><button data-m="1">›</button></div>
+  <div class="cal">${WD.map(w => `<small>${w}</small>`).join('')}${cells}</div>
+  <div class="legend"><span class="y">Chiqdim</span><span class="n">Chiqmadim</span></div>
+  <div class="stats"><div><b>${cnt}</b><small>shu oyda chiqdim</small></div><div><b>${trainedDates().length}</b><small>jami mashq kuni</small></div><div><b>${streak()}</b><small>ketma-ket</small></div></div>
+  <h3>Oxirgi 12 hafta</h3><div class="heat">${heat()}</div>
+  <h3>Bu haftadagi setlar</h3><div class="bars">${bars()}</div>
+  <div class="detail">${det}</div>`);
+}
+
+function heat() {
+  const n = new Date(), mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() - wd(n) - 77); let h = '';
+  for (let w = 0; w < 12; w++) { h += '<div>'; for (let i = 0; i < 7; i++) { const k = ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + w * 7 + i)); h += `<button class="${trained(k) ? 'y' : k > today() ? 'f' : k >= store.start && k < today() ? 'n' : ''}" data-cd="${k}"></button>`; } h += '</div>'; }
+  return h;
+}
+function bars() {
+  const w = weekDates(), v = w.map(setsDone), mx = Math.max(1, ...v);
+  return w.map((k, i) => `<div><i style="height:${Math.max(4, v[i] / mx * 100)}%" class="${v[i] ? 'y' : ''}"></i><b>${v[i] || ''}</b><small>${WD[i]}</small></div>`).join('');
+}
+function filtered() {
+  const t = q.text.trim().toLowerCase();
+  return LIB.filter(l => (!q.eq || (l.q || 'other') === q.eq) && (!q.mu || l.p.includes(q.mu)) && (!t || l.n.toLowerCase().includes(t)));
+}
+function libView() {
+  const res = filtered(), shown = res.slice(0, q.n);
+  page(`<header><div><small>${LIB.length} ta ochiq baza</small><h1>Mashqlar</h1></div></header>
+  <input id="q" class="search" placeholder="Qidirish: leg press, lat pulldown…" value="${esc(q.text)}">
+  <div class="chips sc"><button class="${!q.eq ? 'on' : ''}" data-eq="">Hammasi</button>${Object.entries(EQ).map(([k, v]) => `<button class="${q.eq === k ? 'on' : ''}" data-eq="${k}">${v}</button>`).join('')}</div>
+  <div class="chips sc"><button class="${!q.mu ? 'on' : ''}" data-mu="">Hamma mushak</button>${Object.entries(MU).map(([k, v]) => `<button class="${q.mu === k ? 'on' : ''}" data-mu="${k}">${v}</button>`).join('')}</div>
+  <small>${res.length} ta mashq</small>
+  <div id="res">${shown.map(l => `<button class="block" data-id="L:${l.i}"><img src="${CDN}${l.i}/0.jpg" alt="" loading="lazy"><span><b>${esc(l.n)}</b><small>${MU[l.p[0]] || ''} · ${EQ[l.q || 'other']}</small></span></button>`).join('')}</div>
+  ${res.length > shown.length ? '<button class="add" data-a="more">Yana ko‘rsatish</button>' : ''}`);
+}
+
+const render = () => ({ today: todayView, cal: calView, lib: libView }[view])();
+
+function sheet() {
+  const e = open && getEx(open), el = $('#sheet');
+  if (!e) { el.classList.remove('open'); clearInterval(timer); return; }
+  const isLib = !!e.lib, inDay = isLib && Object.keys(DAYS).find(d => extra(+d).includes(e.lib));
+  const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(e.name + ' exercise how to');
+  el.innerHTML = `<div class="sh"><button class="back" data-a="close">‹ Orqaga</button><h2>${esc(e.name)}</h2>
+  <div class="sets" id="sets"></div>
+  <div id="media"></div>
+  <div class="chips"><span>${esc(e.equip)}</span>${e.muscles.map(m => `<span>${m}</span>`).join('')}</div>
+  <a class="yt" href="${yt}" target="_blank" rel="noopener">▶ YouTube’da video ko‘rish</a>
+  <h3>Qanday qilinadi</h3>
+  ${e.steps ? `<ol>${e.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : `<ol>${e.en.map(s => `<li>${esc(s)}</li>`).join('')}</ol><small>Qadamlar inglizcha (ochiq baza).</small>`}
+  ${isLib ? (inDay ? `<button class="add" data-a="rm">Dasturdan olib tashlash (${DAYS[inDay][1]})</button>` : `<div class="seg3">${Object.entries(DAYS).map(([d, [, l]]) => `<button data-add="${d}">+ ${l}ga</button>`).join('')}</div>`) : ''}
+  <p class="src">Animatsiya: free-exercise-db (ochiq, public domain) — «${esc(e.ref)}»</p></div>`;
+  el.classList.add('open'); el.scrollTop = 0; media(e); setsView(e);
+}
+
+let rt;
+function rest(sec) {
+  clearInterval(rt); let el = $('#rest');
+  if (!sec) { el && el.remove(); return; }
+  if (!el) { document.body.insertAdjacentHTML('beforeend', '<button id="rest" data-a="rest"></button>'); el = $('#rest'); }
+  const end = Date.now() + sec * 1000, tick = () => { const l = Math.ceil((end - Date.now()) / 1000); if (l <= 0) { rest(0); try { navigator.vibrate && navigator.vibrate(300); } catch {} return; } el.textContent = `Dam olish ${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')}  ✕`; };
+  tick(); rt = setInterval(tick, 500);
+}
+function media(e) {
+  clearInterval(timer); const m = $('#media');
+  m.className = e.video ? 'pair' : '';
+  m.innerHTML = (e.video ? `<figure><video src="${e.video}" poster="${e.image}" autoplay loop muted playsinline></video><figcaption>Trener</figcaption></figure>` : '')
+    + `<figure><img class="demo" src="${e.demo[0]}" alt="${esc(e.ref)}"><figcaption>Ochiq manba</figcaption></figure>`;
+  let i = 0; const im = m.querySelector('img'); timer = setInterval(() => { i ^= 1; im.src = e.demo[i]; }, 900);
+  const v = m.querySelector('video'); if (v) v.onclick = () => v.paused ? v.play() : v.pause();
+}
+
+function setsView(e) {
+  const r = rows(e.id), l = last(e.id);
+  $('#sets').innerHTML = `<div class="last">${l ? `Oxirgi marta (${parse(l.date).getDate()} ${MONTHS[parse(l.date).getMonth()]}): <b>${kgText(l.kgs)}</b>` : 'Bu mashq hali bajarilmagan — birinchi marta'}</div>`
+    + r.map((x, i) => `<div class="row ${x.done ? 'on' : ''}"><b>${i + 1}</b>
+    <div class="step"><button data-a="dn" data-i="${i}">−</button><input type="text" inputmode="decimal" autocomplete="off" placeholder="kg" value="${esc(x.kg)}" data-i="${i}" data-f="kg"><button data-a="up" data-i="${i}">+</button></div>
+    <button class="ok ${x.done ? 'on' : ''}" data-i="${i}" data-a="ok">✓</button></div>`).join('') + `<button class="add" data-a="add">+ Set qo‘shish</button>`;
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.v) { view = d.v; open = null; sheet(); render(); window.scrollTo(0, 0); }
+  else if (d.d) { day = +d.d; todayView(); }
+  else if (d.cd) { cal.sel = d.cd; const x = parse(d.cd); cal.y = x.getFullYear(); cal.m = x.getMonth(); view = 'cal'; calView(); }
+  else if (d.m) { const x = new Date(cal.y, cal.m + +d.m, 1); cal.y = x.getFullYear(); cal.m = x.getMonth(); calView(); }
+  else if (d.a === 'more') { q.n += 40; libView(); }
+  else if (d.eq !== undefined) { q.eq = d.eq; q.n = 40; libView(); }
+  else if (d.mu !== undefined) { q.mu = d.mu; q.n = 40; libView(); }
+  else if (d.id) { open = d.id; sheet(); }
+  else if (d.add) { extra(+d.add).push(getEx(open).lib); save(); sheet(); }
+  else if (d.a === 'rm') { const l = getEx(open).lib; Object.keys(DAYS).forEach(k => { const a = extra(+k), i = a.indexOf(l); if (i >= 0) a.splice(i, 1); }); save(); sheet(); }
+  else if (d.a === 'close') { open = null; rest(0); sheet(); render(); }
+  else if (d.a === 'ok') { const r = rows(open)[+d.i]; r.done = !r.done; sess().day = day; save(); setsView(getEx(open)); r.done ? rest(90) : rest(0); }
+  else if (d.a === 'up' || d.a === 'dn') { const r = rows(open)[+d.i], v = Math.max(0, (parseFloat(r.kg) || 0) + (d.a === 'up' ? 2.5 : -2.5)); r.kg = String(v); save(); setsView(getEx(open)); }
+  else if (d.a === 'rest') rest(0);
+  else if (d.a === 'add') { const r = rows(open), l = r[r.length - 1]; r.push({ kg: l.kg, done: false }); save(); setsView(getEx(open)); }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.dataset.f) { const v = num(t.value); if (v !== t.value) t.value = v; rows(open)[+t.dataset.i].kg = v; save(); }
+  else if (t.id === 'q') { q.text = t.value; q.n = 40; const c = t.selectionStart; libView(); const n = $('#q'); n.focus(); n.setSelectionRange(c, c); }
+});
+document.body.insertAdjacentHTML('beforeend', '<div id="sheet"></div>');
+const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0b0b0f'); tg.setBackgroundColor('#0b0b0f'); } catch {} }
+render();
