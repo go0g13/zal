@@ -72,9 +72,10 @@ let cal = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today() 
 const ic = {
   today: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  food: '<svg viewBox="0 0 24 24"><path d="M12 7c-1.5-2-5-2-6.5.5-1.8 3 .2 9 3 11 1.5 1 2.5.5 3.5.5s2 .5 3.5-.5c2.8-2 4.8-8 3-11C17 5 13.500 5 12 7z"/><path d="M12 7c0-2 1-3.500 3-4"/></svg>',
   lib: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>'
 };
-const nav = () => `<nav>${[['today', 'Bugun'], ['cal', 'Kalendar'], ['lib', 'Mashqlar']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-v="${k}">${ic[k]}<span>${l}</span></button>`).join('')}</nav>`;
+const nav = () => `<nav>${[['today', 'Bugun'], ['cal', 'Kalendar'], ['food', 'Kaloriya'], ['lib', 'Mashqlar']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-v="${k}">${ic[k]}<span>${l}</span></button>`).join('')}</nav>`;
 const page = html => { $('#app').innerHTML = html + nav(); };
 
 function weekStrip() {
@@ -157,7 +158,7 @@ function libView() {
   ${res.length > shown.length ? '<button class="add" data-a="more">Yana ko‘rsatish</button>' : ''}`);
 }
 
-const render = () => ({ today: todayView, cal: calView, lib: libView }[view])();
+const render = () => ({ today: todayView, cal: calView, food: foodView, lib: libView }[view])();
 
 function sheet() {
   const e = open && getEx(open), el = $('#sheet');
@@ -176,6 +177,94 @@ function sheet() {
   ${isLib ? (inDay ? `<button class="add" data-a="rm">Dasturdan olib tashlash (${DAYS[inDay][1]})</button>` : `<div class="seg3">${PROGS[store.prog || 'split'][1].map(d => [d, DAYS[d]]).map(([d, [, l]]) => `<button data-add="${d}">+ ${l}ga</button>`).join('')}</div>`) : ''}
   <p class="src">Animatsiya: free-exercise-db (ochiq, public domain) — «${esc(e.ref)}»</p></div>`;
   el.classList.add('open'); el.scrollTop = 0; media(e); setsView(e);
+}
+
+
+// ---- Kaloriya (server bilan: Telegram initData orqali tasdiqlanadi) ----
+const API = 'https://gym.141-148-238-208.sslip.io';
+const initData = () => (window.Telegram && Telegram.WebApp && Telegram.WebApp.initData) || '';
+const GOALS = { lose: 'Ozmoqchiman', maintain: 'Vaznni saqlash', gain: 'Massa olish' };
+const ACTS = ['Asosan o‘tiraman', 'Ko‘p yuraman', 'Jismoniy ishlayman'];
+const FOOD_ERR = { 401: 'Sessiya eskirgan. Ilovani yopib, qaytadan oching.', 422: 'Tushunmadim. Ovqat yoki sportni aniqroq yozing yoki rasmga oling.', 429: 'Bugungi limit tugadi. Ertaga davom eting.', 502: 'Hisoblab bo‘lmadi. Birozdan keyin qayta urining.' };
+let fd = { st: 'load', me: null, text: '', busy: false, msg: '' }, fp = {};
+
+async function foodApi(path, method = 'GET', body) {
+  let r;
+  try {
+    r = await fetch(API + path, { method, headers: { Authorization: 'tma ' + initData(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch { throw { code: 0, msg: 'Internet yo‘q yoki server band. Qayta urining.' }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: r.status, msg: FOOD_ERR[r.status] || 'Xatolik. Qayta urining.' };
+  return j;
+}
+
+async function loadFood() {
+  if (!initData()) { fd.st = 'notg'; return view === 'food' && foodView(); }
+  try { fd.me = await foodApi('/api/me'); fd.st = fd.me.ready ? 'ready' : 'form'; fd.msg = ''; if (!fd.me.ready) fp = { gender: '', goal: '', activity: '', age: '', height: '', weight: '' }; }
+  catch (e) { fd.st = 'err'; fd.msg = e.msg; }
+  if (view === 'food') foodView();
+}
+
+const chips = (key, opts, cur) => `<div class="chips fc">${Object.entries(opts).map(([k, v]) => `<button class="${String(cur) === String(k) ? 'on' : ''}" data-pk="${key}" data-pv="${k}">${v}</button>`).join('')}</div>`;
+
+function foodView() {
+  const head = (extra = '') => `<header><div><small>Bugun</small><h1>Kaloriya</h1></div>${extra}</header>`;
+  if (fd.st === 'notg') return page(head() + '<div class="detail"><p class="mut">Kaloriya hisobi faqat Telegram ichida ishlaydi. Botdagi “Trening” tugmasi orqali oching.</p></div>');
+  if (fd.st === 'load') return page(head() + '<div class="detail"><p class="mut">Yuklanmoqda…</p></div>');
+  if (fd.st === 'err') return page(head() + `<div class="detail"><p class="mut">${esc(fd.msg)}</p><button class="add" data-a="fretry">Qayta urinish</button></div>`);
+  if (fd.st === 'form') return page(head() + `<div class="detail fform">
+    <h3>Maqsad</h3>${chips('goal', GOALS, fp.goal)}
+    <h3>Jins</h3>${chips('gender', { male: 'Erkak', female: 'Ayol' }, fp.gender)}
+    <h3>Kunlik turmush (sportsiz)</h3>${chips('activity', ACTS, fp.activity)}
+    <div class="trio"><label>Yosh<input data-p="age" inputmode="numeric" value="${esc(fp.age)}" placeholder="25"></label>
+    <label>Bo‘y, sm<input data-p="height" inputmode="numeric" value="${esc(fp.height)}" placeholder="175"></label>
+    <label>Vazn, kg<input data-p="weight" inputmode="decimal" value="${esc(fp.weight)}" placeholder="70"></label></div>
+    <button class="cta" data-a="fsave">Normani hisoblash <i>→</i></button>${fd.msg ? `<p class="err">${esc(fd.msg)}</p>` : ''}${fd.me && fd.me.ready ? '<button class="add" data-a="fcancel">Bekor qilish</button>' : ''}</div>`);
+
+  const m = fd.me, allowed = m.norm + m.burned, left = allowed - m.eaten, pct = Math.min(100, Math.round(m.eaten / allowed * 100)), over = left < 0;
+  const mac = (n, v) => `<div><b>${Math.round(v)}</b><small>${n}, g</small></div>`;
+  page(head('<button class="gear" data-a="fedit" aria-label="Sozlamalar">⚙︎</button>') + `
+  <div class="hero fhero"><div class="ring ${over ? 'over' : ''}" style="--p:${pct}"><span>${pct}%</span></div>
+    <div><small>${over ? 'Normadan oshdi' : 'Bugun qoldi'}</small><b>${Math.abs(left)} kkal</b>
+    <small>${m.eaten} yeyildi · norma ${m.norm}${m.burned ? ' + sport ' + m.burned : ''}</small></div></div>
+  <div class="tiles">${mac('Oqsil', m.protein)}${mac('Yog‘', m.fat)}${mac('Uglevod', m.carbs)}</div>
+  <div class="fadd"><input id="ftext" placeholder="Nima yedingiz yoki qanday sport? (masalan: 2 ta somsa, choy)" value="${esc(fd.text)}" ${fd.busy ? 'disabled' : ''}>
+    <div class="frow"><button class="cam" data-a="fcam" ${fd.busy ? 'disabled' : ''}>📷 Rasm</button><button class="cta sm" data-a="fadd" ${fd.busy ? 'disabled' : ''}>${fd.busy ? 'Hisoblanmoqda…' : 'Qo‘shish'}</button></div>
+    <input type="file" id="fimg" accept="image/*" hidden>${fd.msg ? `<p class="err">${esc(fd.msg)}</p>` : ''}</div>
+  <h3>Bugungi yozuvlar</h3>
+  ${m.entries.length ? m.entries.map(e => `<div class="hist fe"><span><b>${esc(e.title)}</b><small>${e.time} · ${e.kind === 'activity' ? 'sport' : `O ${Math.round(e.protein)} · Y ${Math.round(e.fat)} · U ${Math.round(e.carbs)}`}</small></span><span class="kc ${e.kind}">${e.kind === 'activity' ? '−' : ''}${e.kcal}</span><button class="del" data-a="fdel" data-i="${e.id}" aria-label="O‘chirish">✕</button></div>`).join('') : '<p class="mut">Hali yozuv yo‘q. Ovqatni yozing yoki rasmga oling.</p>'}`);
+}
+
+function shrink(file) { // rasmni ~1024 px JPEG'ga siqib, base64 qaytaradi
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', .8).split(',')[1]);
+    };
+    im.onerror = () => no(new Error('rasm'));
+    im.src = url;
+  });
+}
+
+async function foodAnalyze(image) {
+  const text = fd.text.trim();
+  if (!text && !image) { fd.msg = 'Avval ovqat yoki sportni yozing yoki rasmga oling.'; return foodView(); }
+  fd.busy = true; fd.msg = ''; foodView();
+  try {
+    await foodApi('/api/analyze', 'POST', { text, ...(image ? { image } : {}) });
+    fd.text = ''; fd.me = await foodApi('/api/me');
+  } catch (e) { if (e.code === 409) { fd.st = 'form'; fp = { gender: '', goal: '', activity: '', age: '', height: '', weight: '' }; } fd.msg = e.msg; }
+  fd.busy = false; foodView();
+}
+
+async function foodSave() {
+  const p = { gender: fp.gender, goal: fp.goal, activity: +fp.activity, age: +fp.age, height: +fp.height, weight: parseFloat(String(fp.weight).replace(',', '.')) };
+  if (!fp.gender || !fp.goal || fp.activity === '' || !(p.age >= 10 && p.age <= 100) || !(p.height >= 100 && p.height <= 250) || !(p.weight >= 25 && p.weight <= 300)) { fd.msg = 'Hamma maydonni to‘ldiring (yosh 10–100, bo‘y 100–250, vazn 25–300).'; return foodView(); }
+  try { fd.me = await foodApi('/api/profile', 'POST', p); fd.st = 'ready'; fd.msg = ''; } catch (e) { fd.msg = e.msg; }
+  foodView();
 }
 
 let rt;
@@ -208,7 +297,15 @@ function setsView(e) {
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return; const d = t.dataset;
-  if (d.v) { view = d.v; open = null; sheet(); render(); window.scrollTo(0, 0); }
+  if (d.v) { view = d.v; open = null; sheet(); if (d.v === 'food' && fd.st !== 'ready') { fd.st = initData() ? 'load' : 'notg'; foodView(); loadFood(); } else if (d.v === 'food') { render(); loadFood(); } else render(); window.scrollTo(0, 0); }
+  else if (d.pk) { fp[d.pk] = d.pv; foodView(); }
+  else if (d.a === 'fsave') foodSave();
+  else if (d.a === 'fadd') foodAnalyze();
+  else if (d.a === 'fcam') $('#fimg').click();
+  else if (d.a === 'fdel') { foodApi('/api/entry/' + d.i, 'DELETE').then(() => foodApi('/api/me')).then(m => { fd.me = m; foodView(); }).catch(e => { fd.msg = e.msg; foodView(); }); }
+  else if (d.a === 'fedit') { const p = fd.me.profile; fp = { gender: p.gender, goal: p.goal, activity: String(p.activity), age: String(p.age), height: String(p.height), weight: String(p.weight) }; fd.st = 'form'; foodView(); }
+  else if (d.a === 'fcancel') { fd.st = 'ready'; fd.msg = ''; foodView(); }
+  else if (d.a === 'fretry') { fd.st = 'load'; foodView(); loadFood(); }
   else if (d.d) { day = dkey(d.d); todayView(); }
   else if (d.p) { store.prog = d.p; save(); day = nextDay(); todayView(); }
   else if (d.a === 'vid') { const e = getEx(open), m = $('#media'); m.insertAdjacentHTML('afterbegin', `<video src="${e.video}" poster="${e.image}" autoplay loop muted playsinline controls></video>`); t.remove(); }
@@ -229,7 +326,13 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.dataset.f) { const f = t.dataset.f, v = f === 'reps' ? t.value.replace(/\D/g, '').slice(0, 3) : num(t.value); if (v !== t.value) t.value = v; rows(open)[+t.dataset.i][f] = v; save(); }
+  else if (t.id === 'ftext') fd.text = t.value;
+  else if (t.dataset.p) fp[t.dataset.p] = t.value;
   else if (t.id === 'q') { q.text = t.value; q.n = 40; const c = t.selectionStart; libView(); const n = $('#q'); n.focus(); n.setSelectionRange(c, c); }
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'fimg' || !ev.target.files[0]) return;
+  try { await foodAnalyze(await shrink(ev.target.files[0])); } catch { fd.msg = 'Rasmni o‘qib bo‘lmadi.'; foodView(); }
 });
 document.body.insertAdjacentHTML('beforeend', '<div id="sheet"></div>');
 function closeSheet() { if (!open) return; open = null; rest(0); sheet(); render(); }

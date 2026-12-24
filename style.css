@@ -72,3 +72,18 @@ ol{padding-left:20px;line-height:1.5;color:#d8d8de}li{margin-bottom:6px}
 .topbar .back{flex:none;display:flex;align-items:center;gap:4px;height:44px;padding:0 16px 0 12px;border-radius:14px;background:var(--acc);color:var(--accd);font-weight:700;font-size:16px}
 .topbar .back i{font-style:normal;font-size:26px;line-height:1;margin-top:-3px}
 .topbar .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--gray);font-size:15px}
+.fc{margin:4px 0 6px}.fc button{background:var(--card2);border-radius:20px;padding:9px 14px;font-size:14px}.fc .on{background:var(--acc);color:var(--accd);font-weight:700}
+.fform{padding:14px 16px 16px}.fform h3{margin:12px 0 6px;font-size:15px;color:var(--gray);font-weight:600}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.trio label{font-size:12.5px;color:var(--gray)}
+.trio input,.fadd input#ftext{width:100%;padding:13px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:17px;font-weight:600;text-align:center;margin-top:4px}
+.err{color:var(--red);font-size:14px;margin:10px 2px 0}
+.fhero{flex-direction:row;align-items:center;min-height:0;gap:16px;background:linear-gradient(135deg,#1c2410,var(--card));border:1px solid #2f3a17}.fhero .ring{width:84px;height:84px}.fhero .ring span{width:68px;height:68px}.fhero b{font-size:30px;letter-spacing:-1px}
+.ring.over{background:conic-gradient(var(--red) 100%,var(--line) 0)}
+.gear{width:44px;height:44px;border-radius:14px;background:var(--card);font-size:22px}
+.fadd{background:var(--card);border-radius:20px;padding:12px;margin:10px 0}.fadd input#ftext{text-align:left;font-size:15px;font-weight:500;margin:0 0 10px}
+.frow{display:grid;grid-template-columns:auto 1fr;gap:10px}.cam{background:var(--card2);border-radius:30px;padding:0 20px;font-weight:600}
+.cta.sm{margin:0;padding:14px 20px;font-size:16px;justify-content:center}.cta:disabled,.cam:disabled{opacity:.5}
+.fe{align-items:center}.fe>span:first-child{flex:1;min-width:0}.fe b{display:block;font-size:15px}.kc{font-weight:800;color:var(--acc);white-space:nowrap}.kc.activity{color:#6bb6ff}
+.del{width:32px;height:32px;border-radius:50%;background:var(--card2);color:var(--gray);font-size:13px}
+nav button{font-size:11.5px}
+.fe{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:8px;border:0;gap:10px}
